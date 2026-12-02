@@ -3,4 +3,6 @@ frontend/dist/
 backend/.env
 frontend/.env
 .env
+.env.local
+.vercel
 .DS_Store

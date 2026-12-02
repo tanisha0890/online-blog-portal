@@ -51,6 +51,11 @@ const allowedOrigins = new Set([
   process.env.FRONTEND_URL || 'http://localhost:5173',
   process.env.RENDER_EXTERNAL_URL,
   process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : null,
+  process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null,
+  process.env.VERCEL_BRANCH_URL ? `https://${process.env.VERCEL_BRANCH_URL}` : null,
+  process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : null,
   'http://localhost:5173',
   'http://127.0.0.1:5173',
   'http://localhost:5174',
@@ -59,9 +64,15 @@ const allowedOrigins = new Set([
   'http://127.0.0.1:5175',
 ].filter(Boolean));
 app.use(
-  cors({
-    origin: (origin, callback) =>
-      callback(null, !origin || allowedOrigins.has(origin) ? true : false),
+  cors((req, callback) => {
+    const origin = req.headers.origin;
+    const host = req.headers.host;
+    const sameHost =
+      origin &&
+      host &&
+      (origin === `https://${host}` || origin === `http://${host}`);
+    const allow = !origin || sameHost || allowedOrigins.has(origin);
+    callback(null, { origin: allow });
   })
 );
 app.use(express.json({ limit: '8mb' }));
@@ -1596,17 +1607,23 @@ app.get(
 );
 
 // Backend scheduler: scheduled posts publish automatically even when the browser is closed.
-setInterval(() => {
-  publishDueScheduledPosts();
-}, 15_000);
+if (!process.env.VERCEL) {
+  setInterval(() => {
+    publishDueScheduledPosts();
+  }, 15_000);
+}
 
-// Serve built frontend in single-service production deployments when frontend/dist exists.
+// Serve built frontend in single-service non-Vercel deployments when frontend/dist exists.
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.resolve(__dirname, '../../frontend/dist');
 const distIndex = path.join(distDir, 'index.html');
-if (fs.existsSync(distIndex)) {
+if (!process.env.VERCEL && fs.existsSync(distIndex)) {
   app.use(express.static(distDir));
   app.get(/^(?!\/api(?:\/|$)).*/, (_req, res) => res.sendFile(distIndex));
 }
 
-app.listen(port, () => console.log(`Blog CMS API listening on http://localhost:${port}`));
+if (!process.env.VERCEL) {
+  app.listen(port, () => console.log(`Blog CMS API listening on http://localhost:${port}`));
+}
+
+export default app;
